@@ -2093,11 +2093,21 @@ body {
   gap: 3px;
   margin: -1px 0;
 }
+/* Room after a removable pill's text until its ✕ slides in on hover. */
 .mdw-qt-pill.mdw-qt-pill-rm {
   display: inline-flex;
   align-items: center;
   margin: 0;
+  padding-right: 7px;
+}
+.mdw-qt-pill.mdw-qt-pill-rm:hover {
   padding-right: 0;
+}
+/* `:icon` cells are as narrow as their content: keep the icons and "+" on one
+   line, and off the text baseline, which would make the row 1px taller. */
+.mdw-qt td.mdw-qt-icon-cell .mdw-qt-pills {
+  flex-wrap: nowrap;
+  vertical-align: top;
 }
 .mdw-qt-pill-x {
   display: inline-flex;
@@ -2284,6 +2294,7 @@ body {
 /* Icon + label in query and tree pills: the icon is centred on the label's line,
    and the label alone sets the baseline, so the pill lines up with nearby text. */
 .mdw-qt-pill:has(> .mdw-icon),
+.mdw-qt-pill-rm > span:has(> .mdw-icon),
 .mdw-qt-sel-text:has(> .mdw-icon) {
   display: inline-flex;
   align-items: baseline;
@@ -2833,13 +2844,4 @@ body {
 
 .mdw-tree-node:hover .mdw-tree-cell[data-edit]:has(> .mdw-qt-pills > .mdw-qt-pill-add:only-child) {
   margin-right: 8px;
-}
-
-/* Room after a removable pill's text until its ✕ slides in on hover. */
-.mdw-tree-cell .mdw-qt-pill-rm {
-  padding-right: 7px;
-}
-
-.mdw-tree-cell .mdw-qt-pill-rm:hover {
-  padding-right: 0;
 }
