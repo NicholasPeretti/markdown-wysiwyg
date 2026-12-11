@@ -2675,6 +2675,16 @@ body {
   padding: 2px 0;
 }
 
+/* Lines start flush with the block: the filter's icon and the count line up
+   with the chevrons, and the filter's focus ring reaches out past the edge. */
+.mdw-tree .mdw-qt-filter {
+  margin-left: -6px;
+}
+
+.mdw-tree .mdw-qt-footer {
+  padding-left: 0;
+}
+
 /* `max_height:` set: the block stops growing and scrolls. */
 .mdw-tree-capped {
   overflow-y: auto;
@@ -2684,7 +2694,7 @@ body {
   display: flex;
   align-items: center;
   height: 22px;
-  padding: 0 6px 0 2px;
+  padding: 0 6px 0 0;
   border-radius: 3px;
   cursor: pointer;
   white-space: nowrap;

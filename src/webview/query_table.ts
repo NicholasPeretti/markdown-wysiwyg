@@ -105,7 +105,7 @@ interface BlockState {
   result?: Result;
   error?: string;
   page: number;
-  /** Free-text filter typed in the footer; never written to the file. */
+  /** Free-text filter typed in the toolbar; never written to the file. */
   search: string;
   /** Group labels the user has folded. */
   collapsed: Set<string>;
@@ -694,16 +694,27 @@ function renderTree(id: string, state: BlockState): HTMLElement {
   const tree = state.tree!;
   const { maxHeight, columnFormats } = parseQuery(state.text).query;
   const lines: string[] = [];
+  // A flat list has nothing to fold, so its lines keep no room for a chevron.
+  const foldable = tree.nodes.filter((n) => n.hasChildren);
+  const shown = filterTree(tree.nodes, state.search);
+  const searching = shown !== null;
   let hiddenBelow = Infinity;
-  for (const n of tree.nodes) {
-    if (n.depth > hiddenBelow) continue;
+  for (const [ni, n] of tree.nodes.entries()) {
+    // While filtering, every match shows, folded or not.
+    if (searching) {
+      if (!shown.has(ni)) continue;
+    } else if (n.depth > hiddenBelow) continue;
     hiddenBelow = Infinity;
-    const folded = state.collapsed.has(n.key);
+    const folded = !searching && state.collapsed.has(n.key);
     if (folded) hiddenBelow = n.depth;
+    // An ancestor kept only so a match keeps its place is dimmed, like `where` context.
+    const context = n.context || (searching && !shown.get(ni));
     const indent = '<span class="mdw-tree-indent"></span>'.repeat(n.depth);
     const twisty = n.hasChildren
       ? `<span class="mdw-tree-twisty" data-act="tree-toggle" data-key="${escapeAttr(n.key)}" aria-expanded="${!folded}" title="Click to ${folded ? "expand" : "collapse"} · ⌥-click for all">${TREE_CHEVRON}</span>`
-      : '<span class="mdw-tree-twisty mdw-tree-leaf"></span>';
+      : foldable.length
+        ? '<span class="mdw-tree-twisty mdw-tree-leaf"></span>'
+        : "";
     const cells = n.cells
       .map((c, i) => {
         // Clickable controls only: a plain click on the line opens the file,
@@ -719,14 +730,30 @@ function renderTree(id: string, state: BlockState): HTMLElement {
       .join("");
     const name = cells || `<span class="mdw-tree-cell">${escapeHtml(n.path.split("/").pop()!.replace(/\.md$/, ""))}</span>`;
     lines.push(
-      `<div class="mdw-tree-node${n.context ? " mdw-tree-context" : ""}" data-tree-path="${escapeAttr(n.path)}" title="${escapeAttr(n.path)}${n.context ? " (does not match, shown for context)" : ""}">${indent}${twisty}${name}</div>`,
+      `<div class="mdw-tree-node${context ? " mdw-tree-context" : ""}" data-tree-path="${escapeAttr(n.path)}" title="${escapeAttr(n.path)}${context ? " (does not match, shown for context)" : ""}">${indent}${twisty}${name}</div>`,
     );
   }
   const body = lines.length
     ? lines.join("")
-    : '<div class="mdw-qt-status">No files match</div>';
+    : `<div class="mdw-qt-status">${
+        searching
+          ? `No lines match “${escapeHtml(state.search.trim())}”`
+          : "No files match"
+      }</div>`;
+  const matched = searching
+    ? new Set(
+        [...shown].filter(([i, hit]) => hit && !tree.nodes[i].context).map(([i]) => tree.nodes[i].path),
+      ).size
+    : tree.total;
+  const count = searching
+    ? `${matched} of ${tree.total} match${tree.total === 1 ? "" : "es"}`
+    : `${tree.total} match${tree.total === 1 ? "" : "es"}`;
+  const filter = `<label class="mdw-qt-filter">
+      ${FILTER_ICON}
+      <input type="text" placeholder="Filter…" spellcheck="false" value="${escapeAttr(state.search)}" aria-label="Filter lines">
+      <button data-act="clear-filter" title="Clear filter">×</button>
+    </label>`;
   // Collapse all while anything is open, expand all once everything is folded.
-  const foldable = tree.nodes.filter((n) => n.hasChildren);
   const allFolded = foldable.length > 0 && foldable.every((n) => state.collapsed.has(n.key));
   const foldAll = foldable.length
     ? allFolded
@@ -736,7 +763,7 @@ function renderTree(id: string, state: BlockState): HTMLElement {
   const el = document.createElement("div");
   el.className = "mdw-qt mdw-tree";
   el.dataset.qid = id;
-  el.innerHTML = `<div class="mdw-qt-toolbar"><span class="mdw-qt-actions">
+  el.innerHTML = `<div class="mdw-qt-toolbar">${filter}<span class="mdw-qt-actions">
       ${foldAll}
       <button data-act="edit" class="mdw-qt-edit" title="Edit query" aria-pressed="false">${EDIT_ICON}</button>
       <span class="mdw-qt-menu">
@@ -754,8 +781,29 @@ function renderTree(id: string, state: BlockState): HTMLElement {
         ? ` style="max-height: ${"px" in maxHeight ? maxHeight.px : maxHeight.lines * TREE_LINE_PX + 4}px"`
         : ""
     }>${body}</div>
-    <div class="mdw-qt-footer"><span class="mdw-qt-count">${tree.total} match${tree.total === 1 ? "" : "es"}</span></div>`;
+    <div class="mdw-qt-footer"><span class="mdw-qt-count">${count}</span></div>`;
   return el;
+}
+
+/**
+ * The tree lines to show for a free-text `search`, or `null` when it is blank:
+ * each node index maps to `true` when the line contains every word, or to
+ * `false` when it is only kept as the ancestor of a match.
+ */
+function filterTree(nodes: TreeResult["nodes"], search: string): Map<number, boolean> | null {
+  const terms = search.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!terms.length) return null;
+  const shown = new Map<number, boolean>();
+  const path: number[] = [];
+  nodes.forEach((n, i) => {
+    path.length = n.depth;
+    path.push(i);
+    const hay = (n.cells.map(cellText).join("\n") + "\n" + n.path).toLowerCase();
+    if (!terms.every((t) => hay.includes(t))) return;
+    for (const a of path) if (!shown.has(a)) shown.set(a, false);
+    shown.set(i, true);
+  });
+  return shown;
 }
 
 const PLUS_ICON =
