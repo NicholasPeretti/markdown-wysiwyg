@@ -2287,6 +2287,9 @@ body {
   min-width: 0;
   height: auto;
   align-self: center;
+  /* The line's centre is above the middle of lowercase letters; meet the letters. */
+  position: relative;
+  top: 0.075em;
 }
 .mdw-qt-pill .mdw-icon.codicon,
 .mdw-qt-sel-text .mdw-icon.codicon {
