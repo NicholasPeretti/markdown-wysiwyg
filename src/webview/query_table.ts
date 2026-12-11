@@ -1018,22 +1018,15 @@ function renderEditableCell(cell: Cell, mode: EditMode, format?: ColumnFormat): 
           : '<span class="mdw-qt-null">—</span>';
         return `<span class="mdw-qt-select" data-act="rel-pick" title="Click to change">${inner}<span class="mdw-qt-sel-chevron" aria-hidden="true">▾</span></span>`;
       }
-      // Hidden values keep their index, so removing a pill still removes the right value.
+      // A click on a pill opens the picker, which is where values are removed;
+      // hidden values stay in the cell, so the picker keeps them.
       return `<span class="mdw-qt-pills">${cell.items
-        .map((it, i) =>
+        .map((it) =>
           it.hidden
             ? ""
             : iconOnly(it, format)
             ? iconSelect(it)
-            : removablePill(
-                relContent(it, format),
-                "rel-remove",
-                i,
-                it.path
-                  ? `mdw-qt-rel" data-rel-path="${escapeAttr(it.path)}`
-                  : "mdw-qt-rel mdw-qt-rel-missing",
-                colourAttr(it.colour),
-              ),
+            : `<span class="mdw-qt-pill mdw-qt-pill-pick mdw-qt-rel${it.path ? `" data-rel-path="${escapeAttr(it.path)}` : " mdw-qt-rel-missing"}"${colourAttr(it.colour)} data-act="rel-pick" title="Click to change · ⌘-click to open">${relContent(it, format)}</span>`,
         )
         .join("")}${addButton("rel-pick")}</span>`;
     }
@@ -1042,14 +1035,8 @@ function renderEditableCell(cell: Cell, mode: EditMode, format?: ColumnFormat): 
   }
 }
 
-function removablePill(
-  html: string,
-  act: string,
-  index: number,
-  extraClass = "",
-  attrs = "",
-): string {
-  return `<span class="mdw-qt-pill mdw-qt-pill-rm ${extraClass}"${attrs}><span>${html}</span><button class="mdw-qt-pill-x" data-act="${act}" data-idx="${index}" title="Remove" aria-label="Remove">✕</button></span>`;
+function removablePill(html: string, act: string, index: number): string {
+  return `<span class="mdw-qt-pill mdw-qt-pill-rm"><span>${html}</span><button class="mdw-qt-pill-x" data-act="${act}" data-idx="${index}" title="Remove" aria-label="Remove">✕</button></span>`;
 }
 
 /** ` data-colour="…"` for a relation item's `$colour`, which the stylesheet turns into a tint. */
@@ -1256,24 +1243,6 @@ function cellAction(act: string, target: HTMLElement): boolean {
     case "arr-add":
       beginArrayAdd(ctx);
       return true;
-    case "rel-remove": {
-      if (cell.kind !== "relation") return true;
-      const values = cell.items.filter((_, i) => i !== idx).map((i) => i.value);
-      record.cells[col] = {
-        ...cell,
-        items: cell.items.filter((_, i) => i !== idx),
-      };
-      host?.post({
-        type: "setRelation",
-        path: record.path,
-        field: columnsOf(state)[col],
-        values,
-        relation: cell.relation,
-        create: [],
-      });
-      replaceContent(root, render(root.dataset.qid!, state));
-      return true;
-    }
     case "rel-pick": {
       if (cell.kind !== "relation" || editingBlock) return true;
       void fetchOptions(cell.relation).then((options) => {

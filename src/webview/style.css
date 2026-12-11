@@ -2103,6 +2103,14 @@ body {
 .mdw-qt-pill.mdw-qt-pill-rm:hover {
   padding-right: 0;
 }
+/* A relation pill in a multi cell opens the picker, where values are removed. */
+.mdw-qt-pill.mdw-qt-pill-pick {
+  margin: 0;
+  cursor: pointer;
+}
+.mdw-qt-pill.mdw-qt-pill-pick:hover {
+  filter: brightness(1.15);
+}
 /* `:icon` cells are as narrow as their content: keep the icons and "+" on one
    line, off the text baseline (which made the row 1px taller) and without the
    list's -1px margin, so the icons line up with single `:icon` values. */
@@ -2296,7 +2304,6 @@ body {
 /* Icon + label in query and tree pills: the icon is centred on the label's line,
    and the label alone sets the baseline, so the pill lines up with nearby text. */
 .mdw-qt-pill:has(> .mdw-icon),
-.mdw-qt-pill-rm > span:has(> .mdw-icon),
 .mdw-qt-sel-text:has(> .mdw-icon) {
   display: inline-flex;
   align-items: baseline;

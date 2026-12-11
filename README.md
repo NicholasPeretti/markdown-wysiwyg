@@ -118,7 +118,7 @@ Declarations are managed from the collapsed **Relations** section at the bottom 
 Declared fields appear in the properties panel even when the file doesn't have them yet; the first value you pick adds the field. Option labels use the option file's `title` when present.
 
 - **Properties panel** — `multi` fields are chips: type to filter, Enter adds, `Create "x"` writes `from/x.md` (with `field: x` in its frontmatter). Single fields are a dropdown of the existing options. Cmd/Ctrl+click a chip (or the ↗ next to a dropdown) opens the option file.
-- **Query tables** — `multi` relations are pills with a `+` that opens the picker; single ones are a dropdown. Changes write the target file's frontmatter. Cmd/Ctrl+click a pill opens the option file. Values with no matching option show as dashed pills.
+- **Query tables** — `multi` relations are pills with a `+`; clicking a pill or the `+` opens the picker, where values are added and removed. Single ones are a dropdown. Changes write the target file's frontmatter. Cmd/Ctrl+click a pill opens the option file. Values with no matching option show as dashed pills.
 
 An option file can set `$colour` to one of `gray`, `yellow`, `orange`, `blue`, `green`, `purple`, `pink` or `red` to tint every pill pointing to it: in query cells and group bands, the properties panel and the picker. Other values are ignored. In the properties panel, a `$colour` field opens a picker showing each colour.
 
