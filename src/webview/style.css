@@ -2242,8 +2242,8 @@ body {
   border-radius: 4px;
 }
 
-/* `$icon` on a linked file: a codicon or text, drawn alone in `:icon` columns
-   and before the label in the picker. `$colour` tints the glyph only. */
+/* `$icon` on a linked file: a codicon or text, drawn before the label in pills
+   and the picker, or alone in `:icon` columns. `$colour` tints the glyph only. */
 .mdw-icon {
   display: inline-flex;
   align-items: center;
@@ -2271,13 +2271,19 @@ body {
 .mdw-icon-pulse {
   animation: mdw-icon-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
-/* Icon + label in query and tree pills: the icon sits on the text's line. */
+/* Icon + label in query and tree pills: the icon is centred on the label's line,
+   and the label alone sets the baseline, so the pill lines up with nearby text. */
+.mdw-qt-pill:has(> .mdw-icon),
+.mdw-qt-sel-text:has(> .mdw-icon) {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
 .mdw-qt-pill .mdw-icon,
 .mdw-qt-sel-text .mdw-icon {
   min-width: 0;
-  height: 1em;
-  margin-right: 4px;
-  vertical-align: -0.15em;
+  height: auto;
+  align-self: center;
 }
 .mdw-qt-pill .mdw-icon.codicon,
 .mdw-qt-sel-text .mdw-icon.codicon {
