@@ -36,7 +36,12 @@ export interface RelationOption {
   path: string;
   /** The linked file's `$colour`, which tints its pills. */
   colour?: Colour;
+  /** The linked file's `$icon`: a codicon name with an optional `~spin`/`~pulse`, or any text such as an emoji. */
+  icon?: string;
 }
+
+/** Reserved frontmatter key a linked file sets to give the pills pointing to it an icon. */
+export const ICON_KEY = '$icon';
 
 /** Values `$colour` accepts; anything else leaves the pill untinted. */
 export const COLOURS = ['gray', 'yellow', 'orange', 'blue', 'green', 'purple', 'pink', 'red'] as const;
@@ -134,6 +139,8 @@ function option(rec: FileRecord, value: string): RelationOption {
   const colour = typeof raw === 'string' ? raw.trim().toLowerCase() : undefined;
   const opt: RelationOption = { value, label: optionLabel(rec, value), path: rec.file.path };
   if (colour && (COLOURS as readonly string[]).includes(colour)) opt.colour = colour as Colour;
+  const icon = rec.fm[ICON_KEY];
+  if ((typeof icon === 'string' || typeof icon === 'number') && String(icon).trim()) opt.icon = String(icon).trim();
   return opt;
 }
 

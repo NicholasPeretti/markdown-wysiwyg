@@ -13,6 +13,8 @@ export interface Query {
   /** Max rows evaluated; `Infinity` when `page_size` is set without an explicit `limit`. */
   limit: number;
   columns?: string[];
+  /** Per entry of `columns`: written with `:icon`, so relation values show as their linked file's `$icon`. */
+  iconColumns?: boolean[];
   /** Rows per page in the rendered table (`page_size`, alias `page`). */
   page?: number;
   /** Group rows by this field's value (array values put a file in each group). */
@@ -199,16 +201,34 @@ export function parseQuery(text: string): { query: Query; errors: QueryError[] }
         break;
       }
       case 'columns': {
-        const cols = value
+        const entries = value
           .split(',')
           .map((c) => c.trim())
           .filter(Boolean);
-        const bad = cols.find((c) => !FIELD_RE.test(c));
-        if (bad) {
-          errors.push({ line, message: `Invalid column name "${bad}"` });
+        const cols: string[] = [];
+        const icons: boolean[] = [];
+        let problem: string | undefined;
+        for (const entry of entries) {
+          // `status:icon` shows the column's relation values as icons.
+          const m = /^(.*?)(?::\s*([\w-]*))?$/.exec(entry)!;
+          const name = m[1].trim();
+          if (!FIELD_RE.test(name)) {
+            problem = `Invalid column name "${name}"`;
+            break;
+          }
+          if (m[2] !== undefined && m[2] !== 'icon') {
+            problem = `Unknown column format ":${m[2]}" on "${name}". Expected ":icon"`;
+            break;
+          }
+          cols.push(name);
+          icons.push(m[2] === 'icon');
+        }
+        if (problem) {
+          errors.push({ line, message: problem });
           break;
         }
         query.columns = cols;
+        if (icons.some(Boolean)) query.iconColumns = icons;
         break;
       }
       default:

@@ -47,6 +47,7 @@ import {
 import type { Relation } from "../query/relations";
 import { openRelationPicker, type PickerOption } from "./relation_picker";
 import { fetchOptions } from "./relation_options";
+import { iconHtml } from "./icons";
 import { isolateInput } from "./keys";
 
 export type Cell =
@@ -60,7 +61,7 @@ export type Cell =
   | { kind: "object"; value: string }
   | {
       kind: "relation";
-      items: { value: string; label?: string; path?: string; colour?: string }[];
+      items: { value: string; label?: string; path?: string; colour?: string; icon?: string }[];
       relation: Relation;
     }
   | { kind: "links"; items: { value: string; path: string }[] };
@@ -600,7 +601,8 @@ function render(id: string, state: BlockState): HTMLElement {
             ? ' title="Double-click to edit"'
             : "";
         const attrs = mode ? ` data-col="${i}" data-edit="${mode}"${hint}` : "";
-        return `<td${attrs}>${mode ? renderEditableCell(cell, mode) : renderCell(cell)}</td>`;
+        const icon = !!query.iconColumns?.[i];
+        return `<td${attrs}${icon ? ' class="mdw-qt-icon-cell"' : ""}>${mode ? renderEditableCell(cell, mode, icon) : renderCell(cell, icon)}</td>`;
       })
       .join("")}</tr>`;
   const empty = `<tbody><tr class="mdw-qt-empty"><td colspan="${result.columns.length}">${
@@ -688,7 +690,7 @@ const TREE_CHEVRON =
  */
 function renderTree(id: string, state: BlockState): HTMLElement {
   const tree = state.tree!;
-  const { maxHeight } = parseQuery(state.text).query;
+  const { maxHeight, iconColumns } = parseQuery(state.text).query;
   const lines: string[] = [];
   let hiddenBelow = Infinity;
   for (const n of tree.nodes) {
@@ -705,11 +707,12 @@ function renderTree(id: string, state: BlockState): HTMLElement {
         // Clickable controls only: a plain click on the line opens the file,
         // so double-click text editing would clash with it.
         const mode = tree.readonly?.[i] ? null : editMode(tree.columns[i], c);
+        const icon = !!iconColumns?.[i];
         if (mode === "relation" || mode === "bool" || mode === "array")
-          return `<span class="mdw-tree-cell" data-col="${i}" data-edit="${mode}">${renderEditableCell(c, mode)}</span>`;
+          return `<span class="mdw-tree-cell" data-col="${i}" data-edit="${mode}">${renderEditableCell(c, mode, icon)}</span>`;
         if (c.kind === "null" || (c.kind === "relation" && !c.items.length))
           return "";
-        return `<span class="mdw-tree-cell">${renderCell(c)}</span>`;
+        return `<span class="mdw-tree-cell">${renderCell(c, icon)}</span>`;
       })
       .join("");
     const name = cells || `<span class="mdw-tree-cell">${escapeHtml(n.path.split("/").pop()!.replace(/\.md$/, ""))}</span>`;
@@ -793,7 +796,7 @@ function filterRows(
   return { rows, groups };
 }
 
-function renderCell(cell: Cell): string {
+function renderCell(cell: Cell, icon = false): string {
   switch (cell.kind) {
     case "null":
       return '<span class="mdw-qt-null">—</span>';
@@ -821,9 +824,11 @@ function renderCell(cell: Cell): string {
       if (!cell.items.length) return '<span class="mdw-qt-null">—</span>';
       return cell.items
         .map((it) =>
-          it.path
-            ? `<span class="mdw-qt-pill mdw-qt-rel" data-rel-path="${escapeAttr(it.path)}"${colourAttr(it.colour)} title="⌘-click to open">${escapeHtml(it.label ?? it.value)}</span>`
-            : `<span class="mdw-qt-pill mdw-qt-rel mdw-qt-rel-missing" title="No such option">${escapeHtml(it.value)}</span>`,
+          icon && it.path && it.icon
+            ? `<span class="mdw-qt-rel mdw-qt-rel-icon" data-rel-path="${escapeAttr(it.path)}" title="${escapeAttr(it.label ?? it.value)} · ⌘-click to open">${iconHtml(it.icon, it.colour)}</span>`
+            : it.path
+              ? `<span class="mdw-qt-pill mdw-qt-rel" data-rel-path="${escapeAttr(it.path)}"${colourAttr(it.colour)} title="⌘-click to open">${escapeHtml(it.label ?? it.value)}</span>`
+              : `<span class="mdw-qt-pill mdw-qt-rel mdw-qt-rel-missing" title="No such option">${escapeHtml(it.value)}</span>`,
         )
         .join("");
     case "links":
@@ -919,8 +924,11 @@ function normalizeColumns(result: Result): Result {
   return result;
 }
 
-/** Cells of editable rows get controls: checkboxes, removable pills, dropdown-like relations. */
-function renderEditableCell(cell: Cell, mode: EditMode): string {
+/**
+ * Cells of editable rows get controls: checkboxes, removable pills, dropdown-like relations.
+ * `icon` (a `:icon` column) draws relation values that have an `$icon` as that icon alone.
+ */
+function renderEditableCell(cell: Cell, mode: EditMode, icon = false): string {
   switch (mode) {
     case "bool": {
       const checked = cell.kind === "bool" && cell.value;
@@ -933,9 +941,17 @@ function renderEditableCell(cell: Cell, mode: EditMode): string {
         .join("")}${addButton("arr-add")}</span>`;
     }
     case "relation": {
-      if (cell.kind !== "relation") return renderCell(cell);
+      if (cell.kind !== "relation") return renderCell(cell, icon);
+      // Icon only, with the label as a tooltip; a click opens the picker.
+      const iconOf = (it: (typeof cell.items)[number]) =>
+        `<span class="mdw-qt-rel-icon"${it.path ? ` data-rel-path="${escapeAttr(it.path)}"` : ""}>${iconHtml(it.icon!, it.colour)}</span>`;
+      const iconTitle = (it: (typeof cell.items)[number]) =>
+        escapeAttr(`${it.label ?? it.value} · click to change`);
       if (!cell.relation.multi) {
         const it = cell.items[0];
+        if (icon && it?.path && it.icon) {
+          return `<span class="mdw-qt-select mdw-qt-select-icon" data-act="rel-pick" title="${iconTitle(it)}">${iconOf(it)}</span>`;
+        }
         const inner = it
           ? `<span class="mdw-qt-sel-text${it.path ? "" : " mdw-qt-rel-missing"}"${it.path ? ` data-rel-path="${escapeAttr(it.path)}"` : ""}${colourAttr(it.colour)}>${escapeHtml(it.label ?? it.value)}</span>`
           : '<span class="mdw-qt-null">—</span>';
@@ -943,20 +959,22 @@ function renderEditableCell(cell: Cell, mode: EditMode): string {
       }
       return `<span class="mdw-qt-pills">${cell.items
         .map((it, i) =>
-          removablePill(
-            escapeHtml(it.label ?? it.value),
-            "rel-remove",
-            i,
-            it.path
-              ? `mdw-qt-rel" data-rel-path="${escapeAttr(it.path)}`
-              : "mdw-qt-rel mdw-qt-rel-missing",
-            colourAttr(it.colour),
-          ),
+          icon && it.path && it.icon
+            ? `<span class="mdw-qt-select mdw-qt-select-icon" data-act="rel-pick" title="${iconTitle(it)}">${iconOf(it)}</span>`
+            : removablePill(
+                escapeHtml(it.label ?? it.value),
+                "rel-remove",
+                i,
+                it.path
+                  ? `mdw-qt-rel" data-rel-path="${escapeAttr(it.path)}`
+                  : "mdw-qt-rel mdw-qt-rel-missing",
+                colourAttr(it.colour),
+              ),
         )
         .join("")}${addButton("rel-pick")}</span>`;
     }
     default:
-      return renderCell(cell);
+      return renderCell(cell, icon);
   }
 }
 

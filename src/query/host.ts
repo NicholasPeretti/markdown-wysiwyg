@@ -47,7 +47,11 @@ export type Cell =
   | { kind: 'date'; value: string }
   | { kind: 'array'; value: string[] }
   | { kind: 'object'; value: string }
-  | { kind: 'relation'; items: { value: string; label?: string; path?: string; colour?: string }[]; relation: Relation }
+  | {
+      kind: 'relation';
+      items: { value: string; label?: string; path?: string; colour?: string; icon?: string }[];
+      relation: Relation;
+    }
   /** Values read through a relation (`tasks.title`); each links to the file it came from. */
   | { kind: 'links'; items: { value: string; path: string }[] };
 
@@ -759,6 +763,7 @@ function relationCell(source: RelationSource, rel: Relation, v: unknown): Cell {
           path: opt?.path,
           ...(opt && opt.label !== String(x) ? { label: opt.label } : {}),
           ...(opt?.colour ? { colour: opt.colour } : {}),
+          ...(opt?.icon ? { icon: opt.icon } : {}),
         };
       }),
   };

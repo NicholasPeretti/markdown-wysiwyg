@@ -2241,6 +2241,71 @@ body {
   padding: 0 6px;
   border-radius: 4px;
 }
+
+/* `$icon` on a linked file: a codicon or text, drawn alone in `:icon` columns
+   and before the label in the picker. `$colour` tints the glyph only. */
+.mdw-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  line-height: 1;
+  vertical-align: middle;
+}
+.mdw-icon.codicon {
+  font-size: 14px;
+}
+.mdw-icon-text {
+  font-size: 13px;
+}
+.mdw-icon[data-colour] {
+  background: none;
+  color: color-mix(in srgb, var(--mdw-hue) 80%, var(--vscode-editor-foreground));
+}
+.mdw-rel-label .mdw-icon,
+.mdw-rel-pill .mdw-icon {
+  margin-right: 4px;
+}
+/* A pulsing dot like kth's "running" badge: fades to half and back every 2s. */
+.mdw-icon-pulse {
+  animation: mdw-icon-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+@keyframes mdw-icon-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+.mdw-icon-spin {
+  animation: mdw-icon-spin 1.5s linear infinite;
+}
+@keyframes mdw-icon-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mdw-icon-pulse,
+  .mdw-icon-spin {
+    animation: none;
+  }
+}
+.mdw-qt-select-icon {
+  gap: 0;
+  margin: -3px -2px;
+  padding: 3px 2px;
+}
+.mdw-qt-rel-icon {
+  display: inline-flex;
+  cursor: default;
+}
+.mdw-qt-select-icon .mdw-qt-rel-icon {
+  cursor: pointer;
+}
+.mdw-qt td.mdw-qt-icon-cell {
+  width: 1%;
+  text-align: center;
+}
 .mdw-fm-select[data-colour] {
   flex: 0 1 auto;
   height: 22px;
