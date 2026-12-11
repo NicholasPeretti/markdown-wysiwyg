@@ -12,6 +12,7 @@ import {
   handleQueryMessage,
   installQueryTables,
   queryLanguage,
+  treeLanguage,
   refreshSelfQueries,
   renderQueryPreview,
   addQuerySlashItem,
@@ -106,7 +107,7 @@ async function createEditor(initial: string): Promise<void> {
       // The virtual cursor draws a second, differently blinking cursor on top of the native caret.
       [Crepe.Feature.Cursor]: { virtual: false },
       [Crepe.Feature.CodeMirror]: {
-        languages: [queryLanguage],
+        languages: [queryLanguage, treeLanguage],
         renderPreview: (language, content, apply) =>
           renderQueryPreview(language, content, apply) === undefined
             ? undefined

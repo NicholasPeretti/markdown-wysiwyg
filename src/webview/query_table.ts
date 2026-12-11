@@ -75,8 +75,30 @@ interface Result {
   fields?: string[];
 }
 
+/** One line of a ```tree block, as the host sends it (pre-order). */
+interface TreeNode {
+  path: string;
+  cells: Cell[];
+  depth: number;
+  context: boolean;
+  key: string;
+  hasChildren: boolean;
+}
+
+interface TreeResult {
+  columns: string[];
+  readonly?: boolean[];
+  nodes: TreeNode[];
+  total: number;
+}
+
 interface BlockState {
   text: string;
+  /** A ```tree block: `tree` holds its result instead of `result`. */
+  isTree?: boolean;
+  tree?: TreeResult;
+  /** Scroll offset of a tree capped by `max_height`, kept across re-renders. */
+  treeScroll?: number;
   result?: Result;
   error?: string;
   page: number;
@@ -123,6 +145,25 @@ export function installQueryTables(h: Host): void {
   document.addEventListener("input", onFilterInput, true);
   document.addEventListener("keydown", onFilterKeydown, true);
   document.addEventListener("contextmenu", onContextMenu, true);
+  document.addEventListener("scroll", onTreeScroll, true);
+}
+
+function onTreeScroll(e: Event): void {
+  const body = e.target as HTMLElement;
+  if (!body.classList?.contains("mdw-tree-capped")) return;
+  const id = body.closest<HTMLElement>(".mdw-qt")?.dataset.qid;
+  const state = id ? blocks.get(id) : undefined;
+  if (state) state.treeScroll = body.scrollTop;
+}
+
+/** Puts a capped tree back where the user had scrolled it. */
+function restoreTreeScroll(id: string): void {
+  const state = blocks.get(id);
+  if (!state?.treeScroll) return;
+  const body = document.querySelector<HTMLElement>(
+    `.mdw-qt[data-qid="${id}"] .mdw-tree-capped`,
+  );
+  if (body) body.scrollTop = state.treeScroll;
 }
 
 /** `renderPreview` for Crepe's code block config. */
@@ -131,11 +172,13 @@ export function renderQueryPreview(
   content: string,
   apply: (el: HTMLElement | string | null) => void,
 ): undefined | null {
-  if (language.toLowerCase() !== "query") return null;
+  const lang = language.toLowerCase();
+  if (lang !== "query" && lang !== "tree") return null;
   // Identify the block by its text; identical blocks share state, which is fine.
-  const id = blockId(content);
+  const id = blockId(content, lang);
   const state: BlockState = blocks.get(id) ?? {
     text: content,
+    isTree: lang === "tree",
     page: 0,
     search: "",
     collapsed: new Set(),
@@ -146,7 +189,7 @@ export function renderQueryPreview(
   state.superseded = false;
   blocks.set(id, state);
 
-  if (state.result || state.error) {
+  if (state.result || state.tree || state.error) {
     apply(render(id, state));
   } else {
     apply(renderShell(id, '<div class="mdw-qt-status">Querying…</div>', false));
@@ -192,11 +235,12 @@ function documentBlockIds(): Set<string> | undefined {
   }
   const ids = new Set<string>();
   view.state.doc.descendants((node) => {
+    const lang = String(node.attrs.language ?? "").toLowerCase();
     if (
       node.type.name === "code_block" &&
-      String(node.attrs.language ?? "").toLowerCase() === "query"
+      (lang === "query" || lang === "tree")
     ) {
-      ids.add(blockId(node.textContent));
+      ids.add(blockId(node.textContent, lang));
     }
     return true;
   });
@@ -218,6 +262,22 @@ export function handleQueryMessage(
       if (!blockIdFor) return true;
       const state = blocks.get(blockIdFor);
       if (!state || state.superseded || !isLive(blockIdFor)) return true;
+      if (state.isTree) {
+        state.tree = {
+          columns: message.columns as string[],
+          readonly: message.readonly as boolean[] | undefined,
+          nodes: message.nodes as TreeNode[],
+          total: message.total as number,
+        };
+        state.error = undefined;
+        if (editingBlock === blockIdFor) {
+          deferredRender.add(blockIdFor);
+        } else {
+          state.apply(render(blockIdFor, state));
+          requestAnimationFrame(() => restoreTreeScroll(blockIdFor));
+        }
+        return true;
+      }
       state.result = normalizeColumns({
         columns: message.columns as string[],
         readonly: message.readonly as boolean[] | undefined,
@@ -243,6 +303,7 @@ export function handleQueryMessage(
       if (!state || state.superseded || !isLive(blockIdFor)) return true;
       state.error = String(message.message);
       state.result = undefined;
+      state.tree = undefined;
       state.apply(render(blockIdFor, state));
       return true;
     }
@@ -358,11 +419,13 @@ function run(id: string): void {
     type: "query",
     id: reqId,
     text: state.text,
+    tree: !!state.isTree,
     frontmatter: host.frontmatter(),
   });
 }
 
-function blockId(text: string): string {
+function blockId(text: string, lang = "query"): string {
+  if (lang !== "query") text = `${lang}\n${text}`;
   let h = 0;
   for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0;
   return `b${(h >>> 0).toString(36)}`;
@@ -473,6 +536,7 @@ function render(id: string, state: BlockState): HTMLElement {
       `<div class="mdw-qt-error">${escapeHtml(state.error).replace(/\n/g, "<br>")}</div>`,
     );
   }
+  if (state.isTree) return renderTree(id, state);
   const result = state.result!;
   const { query } = parseQuery(state.text);
   const grouped = !!result.groups;
@@ -602,6 +666,91 @@ function render(id: string, state: BlockState): HTMLElement {
     query,
     result,
   );
+}
+
+// ---------------------------------------------------------------------------
+// Tree blocks
+
+/** Height of one tree line; keep in sync with `.mdw-tree-node` in style.css. */
+const TREE_LINE_PX = 22;
+
+const COLLAPSE_ALL_ICON =
+  '<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M9 9H4v1h5V9z"/><path fill-rule="evenodd" d="M5 3l1-1h7l1 1v7l-1 1h-2v2l-1 1H3l-1-1V6l1-1h2V3zm1 2h4l1 1v4h2V3H6v2zm4 1H3v7h7V6z"/></svg>';
+const EXPAND_ALL_ICON =
+  '<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M9 9H7V7H6v2H4v1h2v2h1v-2h2V9z"/><path fill-rule="evenodd" d="M5 3l1-1h7l1 1v7l-1 1h-2v2l-1 1H3l-1-1V6l1-1h2V3zm1 2h4l1 1v4h2V3H6v2zm4 1H3v7h7V6z"/></svg>';
+
+const TREE_CHEVRON =
+  '<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M10.072 8.024L5.715 3.667l.618-.62L11 7.716v.618L6.333 13l-.618-.619 4.357-4.357z"/></svg>';
+
+/**
+ * A ```tree block: one condensed line per file, indented by depth
+ * like a file explorer. Click a line to open its file, the chevron to fold.
+ */
+function renderTree(id: string, state: BlockState): HTMLElement {
+  const tree = state.tree!;
+  const { maxHeight } = parseQuery(state.text).query;
+  const lines: string[] = [];
+  let hiddenBelow = Infinity;
+  for (const n of tree.nodes) {
+    if (n.depth > hiddenBelow) continue;
+    hiddenBelow = Infinity;
+    const folded = state.collapsed.has(n.key);
+    if (folded) hiddenBelow = n.depth;
+    const indent = '<span class="mdw-tree-indent"></span>'.repeat(n.depth);
+    const twisty = n.hasChildren
+      ? `<span class="mdw-tree-twisty" data-act="tree-toggle" data-key="${escapeAttr(n.key)}" aria-expanded="${!folded}" title="Click to ${folded ? "expand" : "collapse"} · ⌥-click for all">${TREE_CHEVRON}</span>`
+      : '<span class="mdw-tree-twisty mdw-tree-leaf"></span>';
+    const cells = n.cells
+      .map((c, i) => {
+        // Clickable controls only: a plain click on the line opens the file,
+        // so double-click text editing would clash with it.
+        const mode = tree.readonly?.[i] ? null : editMode(tree.columns[i], c);
+        if (mode === "relation" || mode === "bool" || mode === "array")
+          return `<span class="mdw-tree-cell" data-col="${i}" data-edit="${mode}">${renderEditableCell(c, mode)}</span>`;
+        if (c.kind === "null" || (c.kind === "relation" && !c.items.length))
+          return "";
+        return `<span class="mdw-tree-cell">${renderCell(c)}</span>`;
+      })
+      .join("");
+    const name = cells || `<span class="mdw-tree-cell">${escapeHtml(n.path.split("/").pop()!.replace(/\.md$/, ""))}</span>`;
+    lines.push(
+      `<div class="mdw-tree-node${n.context ? " mdw-tree-context" : ""}" data-tree-path="${escapeAttr(n.path)}" title="${escapeAttr(n.path)}${n.context ? " (does not match, shown for context)" : ""}">${indent}${twisty}${name}</div>`,
+    );
+  }
+  const body = lines.length
+    ? lines.join("")
+    : '<div class="mdw-qt-status">No files match</div>';
+  // Collapse all while anything is open, expand all once everything is folded.
+  const foldable = tree.nodes.filter((n) => n.hasChildren);
+  const allFolded = foldable.length > 0 && foldable.every((n) => state.collapsed.has(n.key));
+  const foldAll = foldable.length
+    ? allFolded
+      ? `<button data-act="tree-expand" class="mdw-tree-foldall" title="Expand all">${EXPAND_ALL_ICON}</button>`
+      : `<button data-act="tree-collapse" class="mdw-tree-foldall" title="Collapse all">${COLLAPSE_ALL_ICON}</button>`
+    : "";
+  const el = document.createElement("div");
+  el.className = "mdw-qt mdw-tree";
+  el.dataset.qid = id;
+  el.innerHTML = `<div class="mdw-qt-toolbar"><span class="mdw-qt-actions">
+      ${foldAll}
+      <button data-act="edit" class="mdw-qt-edit" title="Edit query" aria-pressed="false">${EDIT_ICON}</button>
+      <span class="mdw-qt-menu">
+        <button data-act="menu" class="mdw-qt-menu-btn" title="More actions" aria-haspopup="menu">⋯</button>
+        <span class="mdw-qt-menu-list" role="menu">
+          <button data-act="tree-expand" role="menuitem">Expand all</button>
+          <button data-act="tree-collapse" role="menuitem">Collapse all</button>
+          <hr>
+          <button data-act="copy-query" role="menuitem">Copy query</button>
+        </span>
+      </span>
+    </span></div>
+    <div class="mdw-tree-body${maxHeight ? " mdw-tree-capped" : ""}"${
+      maxHeight
+        ? ` style="max-height: ${"px" in maxHeight ? maxHeight.px : maxHeight.lines * TREE_LINE_PX + 4}px"`
+        : ""
+    }>${body}</div>
+    <div class="mdw-qt-footer"><span class="mdw-qt-count">${tree.total} match${tree.total === 1 ? "" : "es"}</span></div>`;
+  return el;
 }
 
 const PLUS_ICON =
@@ -895,21 +1044,30 @@ function editMode(column: string, cell: Cell): EditMode | null {
 interface CellContext {
   root: HTMLElement;
   state: BlockState;
+  /** The editable cell: a table `td`, or a span on a tree line. */
   td: HTMLElement;
   record: Result["rows"][number];
   col: number;
   cell: Cell;
 }
 
+/** The block's column names, for a table or a tree. */
+function columnsOf(state: BlockState): string[] {
+  return state.result?.columns ?? state.tree?.columns ?? [];
+}
+
 function cellContext(target: HTMLElement): CellContext | undefined {
-  const td = target.closest<HTMLElement>(".mdw-qt td[data-edit]");
+  const td = target.closest<HTMLElement>(".mdw-qt [data-edit]");
   if (!td) return undefined;
   const root = td.closest<HTMLElement>(".mdw-qt")!;
   const state = blocks.get(root.dataset.qid!);
-  const row = td.closest<HTMLElement>("tr[data-path]");
-  if (!state?.result || !row) return undefined;
+  const path =
+    td.closest<HTMLElement>("tr[data-path]")?.dataset.path ??
+    td.closest<HTMLElement>("[data-tree-path]")?.dataset.treePath;
+  const rows = state?.result?.rows ?? state?.tree?.nodes;
+  if (!state || !rows || !path) return undefined;
   const col = Number(td.dataset.col);
-  const record = state.result.rows.find((r) => r.path === row.dataset.path);
+  const record = rows.find((r) => r.path === path);
   const cell = record?.cells[col];
   return record && cell ? { root, state, td, record, col, cell } : undefined;
 }
@@ -925,7 +1083,7 @@ function openRelationEditor(
   const cell = record.cells[col];
   if (cell.kind !== "relation") return;
   const rel = cell.relation;
-  const field = state.result!.columns[col];
+  const field = columnsOf(state)[col];
   const id = root.dataset.qid!;
   editingBlock = id;
   td.classList.add("mdw-qt-editing-cell");
@@ -1023,7 +1181,7 @@ function cellAction(act: string, target: HTMLElement): boolean {
       host?.post({
         type: "setRelation",
         path: record.path,
-        field: state.result!.columns[col],
+        field: columnsOf(state)[col],
         values,
         relation: cell.relation,
         create: [],
@@ -1303,7 +1461,7 @@ function commitEdit(
   value: string,
 ): void {
   const id = root.dataset.qid!;
-  const column = state.result!.columns[col];
+  const column = columnsOf(state)[col];
   const previous = record.cells[col];
   if (column === "file.name") {
     const name = value.trim();
@@ -1419,6 +1577,27 @@ function onClick(e: MouseEvent): void {
       case "copy-query":
         void navigator.clipboard.writeText(state.text);
         break;
+      case "tree-toggle": {
+        const key = target.closest<HTMLElement>("[data-key]")!.dataset.key!;
+        if (e.altKey) {
+          // ⌥-click folds or unfolds every line, following the clicked one.
+          if (state.collapsed.has(key)) state.collapsed.clear();
+          else
+            for (const n of state.tree?.nodes ?? [])
+              if (n.hasChildren) state.collapsed.add(n.key);
+        } else if (!state.collapsed.delete(key)) state.collapsed.add(key);
+        replaceContent(root, render(id, state));
+        break;
+      }
+      case "tree-expand":
+        state.collapsed.clear();
+        replaceContent(root, render(id, state));
+        break;
+      case "tree-collapse":
+        for (const n of state.tree?.nodes ?? [])
+          if (n.hasChildren) state.collapsed.add(n.key);
+        replaceContent(root, render(id, state));
+        break;
       case "new-file": {
         const gi = target.closest<HTMLElement>("[data-gi]")?.dataset.gi;
         beginNewFile(root, state, gi === undefined ? undefined : Number(gi));
@@ -1509,6 +1688,14 @@ function onClick(e: MouseEvent): void {
   // cmd/ctrl+click a row opens the file. Links inside cells go through the
   // regular link handler.
   if (target.closest("a[href]")) return;
+  // A tree line opens on a plain click, like the file explorer.
+  const node = target.closest<HTMLElement>("[data-tree-path]");
+  if (node) {
+    e.preventDefault();
+    e.stopPropagation();
+    host?.post({ type: "openFile", path: node.dataset.treePath });
+    return;
+  }
   const row = target.closest<HTMLElement>("tr[data-path]");
   if (row && (e.metaKey || e.ctrlKey)) {
     e.preventDefault();
@@ -1649,6 +1836,7 @@ function replaceContent(root: HTMLElement, fresh: HTMLElement): void {
     ? [active.selectionStart ?? 0, active.selectionEnd ?? 0]
     : null;
   root.innerHTML = fresh.innerHTML;
+  if (root.dataset.qid) restoreTreeScroll(root.dataset.qid);
   const box = root.querySelector<HTMLElement>(".mdw-qt-filter");
   if (typing && box) {
     const input = box.querySelector<HTMLInputElement>("input")!;
@@ -1856,6 +2044,14 @@ export const queryLanguage = LanguageDescription.of({
   support: new LanguageSupport(queryStream),
 });
 
+/** ```tree blocks share the query syntax. */
+export const treeLanguage = LanguageDescription.of({
+  name: "tree",
+  alias: ["tree"],
+  extensions: [],
+  support: new LanguageSupport(queryStream),
+});
+
 // ---------------------------------------------------------------------------
 
 function escapeHtml(s: string): string {
@@ -1889,4 +2085,23 @@ export function addQuerySlashItem(builder: SlashMenuBuilder): void {
       }
     },
   });
+  group.addItem("tree", {
+    label: "Tree view",
+    icon: '<span class="mdw-qt-slash-icon">⌥</span>',
+    onRun: (ctx: Ctx) => {
+      const commands = ctx.get(commandsCtx);
+      commands.call(clearTextInCurrentBlockCommand.key);
+      commands.call(addBlockTypeCommand.key, {
+        nodeType: codeBlockSchema.type(ctx),
+        attrs: { language: "tree" },
+      });
+      const view = ctx.get(editorViewCtx);
+      const { $from } = view.state.selection;
+      if ($from.parent.type.name === "code_block") {
+        view.dispatch(view.state.tr.insertText(TREE_SKELETON, $from.pos));
+      }
+    },
+  });
 }
+
+const TREE_SKELETON = "from: .\ncolumns: title";

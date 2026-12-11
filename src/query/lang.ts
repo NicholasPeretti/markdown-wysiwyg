@@ -21,6 +21,8 @@ export interface Query {
   distinct?: string;
   /** Which groups start open (`expand`); groups no term matches start folded. */
   expand?: ExpandTerm[];
+  /** Tree blocks only: tallest the block grows before it scrolls, in lines or pixels. */
+  maxHeight?: { lines: number } | { px: number };
 }
 
 /**
@@ -67,7 +69,7 @@ export type Literal =
   /** `$.field`: the value of the current file's own frontmatter field. */
   | { kind: 'ref'; field: string };
 
-export const QUERY_KEYS = ['from', 'where', 'sort', 'limit', 'columns', 'page_size', 'group', 'distinct', 'expand'] as const;
+export const QUERY_KEYS = ['from', 'where', 'sort', 'limit', 'columns', 'page_size', 'group', 'distinct', 'expand', 'max_height'] as const;
 export const OPERATORS: CmpOp[] = [
   '==',
   '!=',
@@ -161,6 +163,16 @@ export function parseQuery(text: string): { query: Query; errors: QueryError[] }
         } else {
           query.page = n;
         }
+        break;
+      }
+      case 'max_height': {
+        const m = /^(\d+)\s*(px)?$/i.exec(value);
+        const n = m ? Number(m[1]) : NaN;
+        if (!m || n < 1) {
+          errors.push({ line, message: `max_height must be a number of lines or pixels (e.g. 10 or 300px), got "${value}"` });
+          break;
+        }
+        query.maxHeight = m[2] ? { px: n } : { lines: n };
         break;
       }
       case 'group':
