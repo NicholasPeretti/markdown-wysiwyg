@@ -113,9 +113,15 @@ export function complete(line: string, column: number, ctx: CompletionContext): 
       return { from, items: ctx.folders.map((f) => ({ label: f, kind: 'folder' })) };
 
     case 'columns': {
-      // Complete the last comma-separated entry, or its `:icon` suffix.
+      // Complete the last comma-separated entry, or its `:icon` / `:label` suffix.
       if (rest.slice(rest.lastIndexOf(',') + 1).includes(':')) {
-        return { from, items: [{ label: 'icon', kind: 'keyword', detail: "relation values as their file's $icon" }] };
+        return {
+          from,
+          items: [
+            { label: 'icon', kind: 'keyword', detail: "relation values as their file's $icon only" },
+            { label: 'label', kind: 'keyword', detail: 'relation values as their label only' },
+          ],
+        };
       }
       return { from, items: fields() };
     }

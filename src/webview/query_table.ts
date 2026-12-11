@@ -41,6 +41,7 @@ import {
   withSortTerms,
   clickSort,
   shiftClickSort,
+  type ColumnFormat,
   type Query,
   type SortDir,
 } from "../query/lang";
@@ -601,8 +602,8 @@ function render(id: string, state: BlockState): HTMLElement {
             ? ' title="Double-click to edit"'
             : "";
         const attrs = mode ? ` data-col="${i}" data-edit="${mode}"${hint}` : "";
-        const icon = !!query.iconColumns?.[i];
-        return `<td${attrs}${icon ? ' class="mdw-qt-icon-cell"' : ""}>${mode ? renderEditableCell(cell, mode, icon) : renderCell(cell, icon)}</td>`;
+        const format = query.columnFormats?.[i];
+        return `<td${attrs}${format === "icon" ? ' class="mdw-qt-icon-cell"' : ""}>${mode ? renderEditableCell(cell, mode, format) : renderCell(cell, format)}</td>`;
       })
       .join("")}</tr>`;
   const empty = `<tbody><tr class="mdw-qt-empty"><td colspan="${result.columns.length}">${
@@ -690,7 +691,7 @@ const TREE_CHEVRON =
  */
 function renderTree(id: string, state: BlockState): HTMLElement {
   const tree = state.tree!;
-  const { maxHeight, iconColumns } = parseQuery(state.text).query;
+  const { maxHeight, columnFormats } = parseQuery(state.text).query;
   const lines: string[] = [];
   let hiddenBelow = Infinity;
   for (const n of tree.nodes) {
@@ -707,12 +708,12 @@ function renderTree(id: string, state: BlockState): HTMLElement {
         // Clickable controls only: a plain click on the line opens the file,
         // so double-click text editing would clash with it.
         const mode = tree.readonly?.[i] ? null : editMode(tree.columns[i], c);
-        const icon = !!iconColumns?.[i];
+        const format = columnFormats?.[i];
         if (mode === "relation" || mode === "bool" || mode === "array")
-          return `<span class="mdw-tree-cell" data-col="${i}" data-edit="${mode}">${renderEditableCell(c, mode, icon)}</span>`;
+          return `<span class="mdw-tree-cell" data-col="${i}" data-edit="${mode}">${renderEditableCell(c, mode, format)}</span>`;
         if (c.kind === "null" || (c.kind === "relation" && !c.items.length))
           return "";
-        return `<span class="mdw-tree-cell">${renderCell(c, icon)}</span>`;
+        return `<span class="mdw-tree-cell">${renderCell(c, format)}</span>`;
       })
       .join("");
     const name = cells || `<span class="mdw-tree-cell">${escapeHtml(n.path.split("/").pop()!.replace(/\.md$/, ""))}</span>`;
@@ -796,7 +797,7 @@ function filterRows(
   return { rows, groups };
 }
 
-function renderCell(cell: Cell, icon = false): string {
+function renderCell(cell: Cell, format?: ColumnFormat): string {
   switch (cell.kind) {
     case "null":
       return '<span class="mdw-qt-null">—</span>';
@@ -824,10 +825,10 @@ function renderCell(cell: Cell, icon = false): string {
       if (!cell.items.length) return '<span class="mdw-qt-null">—</span>';
       return cell.items
         .map((it) =>
-          icon && it.path && it.icon
-            ? `<span class="mdw-qt-rel mdw-qt-rel-icon" data-rel-path="${escapeAttr(it.path)}" title="${escapeAttr(it.label ?? it.value)} · ⌘-click to open">${iconHtml(it.icon, it.colour)}</span>`
+          iconOnly(it, format)
+            ? `<span class="mdw-qt-rel mdw-qt-rel-icon" data-rel-path="${escapeAttr(it.path!)}" title="${escapeAttr(it.label ?? it.value)} · ⌘-click to open">${iconHtml(it.icon!, it.colour)}</span>`
             : it.path
-              ? `<span class="mdw-qt-pill mdw-qt-rel" data-rel-path="${escapeAttr(it.path)}"${colourAttr(it.colour)} title="⌘-click to open">${escapeHtml(it.label ?? it.value)}</span>`
+              ? `<span class="mdw-qt-pill mdw-qt-rel" data-rel-path="${escapeAttr(it.path)}"${colourAttr(it.colour)} title="⌘-click to open">${relContent(it, format)}</span>`
               : `<span class="mdw-qt-pill mdw-qt-rel mdw-qt-rel-missing" title="No such option">${escapeHtml(it.value)}</span>`,
         )
         .join("");
@@ -839,6 +840,19 @@ function renderCell(cell: Cell, icon = false): string {
         )
         .join("");
   }
+}
+
+type RelItem = Extract<Cell, { kind: "relation" }>["items"][number];
+
+/** A relation value's pill content: its `$icon`, then its label, unless the column's `:label` drops the icon. */
+function relContent(it: RelItem, format?: ColumnFormat): string {
+  const icon = format !== "label" && it.icon ? iconHtml(it.icon, it.colour) : "";
+  return icon + escapeHtml(it.label ?? it.value);
+}
+
+/** A `:icon` column draws a value as its icon alone; values without an `$icon` keep their pill. */
+function iconOnly(it: RelItem, format?: ColumnFormat): boolean {
+  return format === "icon" && !!it.path && !!it.icon;
 }
 
 /** Text key used to remember folded groups and to label the empty group. */
@@ -874,7 +888,7 @@ function renderGroupValue(value: Cell, field: string): string {
       if (!it)
         return `<span class="mdw-qt-group-empty">${escapeHtml(groupLabel(value, field))}</span>`;
       const pill = it.path
-        ? `<span class="mdw-qt-pill mdw-qt-rel" data-rel-path="${escapeAttr(it.path)}"${colourAttr(it.colour)} title="⌘-click to open">${escapeHtml(it.value)}</span>`
+        ? `<span class="mdw-qt-pill mdw-qt-rel" data-rel-path="${escapeAttr(it.path)}"${colourAttr(it.colour)} title="⌘-click to open">${it.icon ? iconHtml(it.icon, it.colour) : ""}${escapeHtml(it.value)}</span>`
         : `<span class="mdw-qt-pill mdw-qt-rel mdw-qt-rel-missing" title="No such option">${escapeHtml(it.value)}</span>`;
       const title =
         it.label && it.label !== it.value
@@ -926,9 +940,9 @@ function normalizeColumns(result: Result): Result {
 
 /**
  * Cells of editable rows get controls: checkboxes, removable pills, dropdown-like relations.
- * `icon` (a `:icon` column) draws relation values that have an `$icon` as that icon alone.
+ * `format` is the column's `:icon` / `:label` suffix: how relation values show.
  */
-function renderEditableCell(cell: Cell, mode: EditMode, icon = false): string {
+function renderEditableCell(cell: Cell, mode: EditMode, format?: ColumnFormat): string {
   switch (mode) {
     case "bool": {
       const checked = cell.kind === "bool" && cell.value;
@@ -941,28 +955,24 @@ function renderEditableCell(cell: Cell, mode: EditMode, icon = false): string {
         .join("")}${addButton("arr-add")}</span>`;
     }
     case "relation": {
-      if (cell.kind !== "relation") return renderCell(cell, icon);
+      if (cell.kind !== "relation") return renderCell(cell, format);
       // Icon only, with the label as a tooltip; a click opens the picker.
-      const iconOf = (it: (typeof cell.items)[number]) =>
-        `<span class="mdw-qt-rel-icon"${it.path ? ` data-rel-path="${escapeAttr(it.path)}"` : ""}>${iconHtml(it.icon!, it.colour)}</span>`;
-      const iconTitle = (it: (typeof cell.items)[number]) =>
-        escapeAttr(`${it.label ?? it.value} · click to change`);
+      const iconSelect = (it: RelItem) =>
+        `<span class="mdw-qt-select mdw-qt-select-icon" data-act="rel-pick" title="${escapeAttr(`${it.label ?? it.value} · click to change`)}"><span class="mdw-qt-rel-icon" data-rel-path="${escapeAttr(it.path!)}">${iconHtml(it.icon!, it.colour)}</span></span>`;
       if (!cell.relation.multi) {
         const it = cell.items[0];
-        if (icon && it?.path && it.icon) {
-          return `<span class="mdw-qt-select mdw-qt-select-icon" data-act="rel-pick" title="${iconTitle(it)}">${iconOf(it)}</span>`;
-        }
+        if (it && iconOnly(it, format)) return iconSelect(it);
         const inner = it
-          ? `<span class="mdw-qt-sel-text${it.path ? "" : " mdw-qt-rel-missing"}"${it.path ? ` data-rel-path="${escapeAttr(it.path)}"` : ""}${colourAttr(it.colour)}>${escapeHtml(it.label ?? it.value)}</span>`
+          ? `<span class="mdw-qt-sel-text${it.path ? "" : " mdw-qt-rel-missing"}"${it.path ? ` data-rel-path="${escapeAttr(it.path)}"` : ""}${colourAttr(it.colour)}>${relContent(it, format)}</span>`
           : '<span class="mdw-qt-null">—</span>';
         return `<span class="mdw-qt-select" data-act="rel-pick" title="Click to change">${inner}<span class="mdw-qt-sel-chevron" aria-hidden="true">▾</span></span>`;
       }
       return `<span class="mdw-qt-pills">${cell.items
         .map((it, i) =>
-          icon && it.path && it.icon
-            ? `<span class="mdw-qt-select mdw-qt-select-icon" data-act="rel-pick" title="${iconTitle(it)}">${iconOf(it)}</span>`
+          iconOnly(it, format)
+            ? iconSelect(it)
             : removablePill(
-                escapeHtml(it.label ?? it.value),
+                relContent(it, format),
                 "rel-remove",
                 i,
                 it.path
@@ -974,7 +984,7 @@ function renderEditableCell(cell: Cell, mode: EditMode, icon = false): string {
         .join("")}${addButton("rel-pick")}</span>`;
     }
     default:
-      return renderCell(cell, icon);
+      return renderCell(cell, format);
   }
 }
 

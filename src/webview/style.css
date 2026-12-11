@@ -2271,6 +2271,18 @@ body {
 .mdw-icon-pulse {
   animation: mdw-icon-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
+/* Icon + label in query and tree pills: the icon sits on the text's line. */
+.mdw-qt-pill .mdw-icon,
+.mdw-qt-sel-text .mdw-icon {
+  min-width: 0;
+  height: 1em;
+  margin-right: 4px;
+  vertical-align: -0.15em;
+}
+.mdw-qt-pill .mdw-icon.codicon,
+.mdw-qt-sel-text .mdw-icon.codicon {
+  font-size: 1.15em;
+}
 @keyframes mdw-icon-pulse {
   50% {
     opacity: 0.5;

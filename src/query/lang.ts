@@ -6,6 +6,10 @@
 
 export type SortDir = 'asc' | 'desc';
 
+/** A column's `:icon` / `:label` suffix. */
+export type ColumnFormat = 'icon' | 'label';
+export const COLUMN_FORMATS: ColumnFormat[] = ['icon', 'label'];
+
 export interface Query {
   from?: string;
   where: Expr[];
@@ -13,8 +17,11 @@ export interface Query {
   /** Max rows evaluated; `Infinity` when `page_size` is set without an explicit `limit`. */
   limit: number;
   columns?: string[];
-  /** Per entry of `columns`: written with `:icon`, so relation values show as their linked file's `$icon`. */
-  iconColumns?: boolean[];
+  /**
+   * Per entry of `columns`, how relation values show: `icon` (written `status:icon`)
+   * draws only the linked file's `$icon`, `label` only its label; unset draws both.
+   */
+  columnFormats?: (ColumnFormat | undefined)[];
   /** Rows per page in the rendered table (`page_size`, alias `page`). */
   page?: number;
   /** Group rows by this field's value (array values put a file in each group). */
@@ -206,29 +213,30 @@ export function parseQuery(text: string): { query: Query; errors: QueryError[] }
           .map((c) => c.trim())
           .filter(Boolean);
         const cols: string[] = [];
-        const icons: boolean[] = [];
+        const formats: (ColumnFormat | undefined)[] = [];
         let problem: string | undefined;
         for (const entry of entries) {
-          // `status:icon` shows the column's relation values as icons.
+          // `status:icon` / `status:label` choose how relation values show.
           const m = /^(.*?)(?::\s*([\w-]*))?$/.exec(entry)!;
           const name = m[1].trim();
           if (!FIELD_RE.test(name)) {
             problem = `Invalid column name "${name}"`;
             break;
           }
-          if (m[2] !== undefined && m[2] !== 'icon') {
-            problem = `Unknown column format ":${m[2]}" on "${name}". Expected ":icon"`;
+          const format = m[2];
+          if (format !== undefined && !(COLUMN_FORMATS as string[]).includes(format)) {
+            problem = `Unknown column format ":${format}" on "${name}". Expected ${COLUMN_FORMATS.map((f) => `":${f}"`).join(' or ')}`;
             break;
           }
           cols.push(name);
-          icons.push(m[2] === 'icon');
+          formats.push(format as ColumnFormat | undefined);
         }
         if (problem) {
           errors.push({ line, message: problem });
           break;
         }
         query.columns = cols;
-        if (icons.some(Boolean)) query.iconColumns = icons;
+        if (formats.some(Boolean)) query.columnFormats = formats;
         break;
       }
       default:
