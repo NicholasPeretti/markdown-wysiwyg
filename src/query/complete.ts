@@ -71,6 +71,7 @@ const KEY_DETAIL: { [k: string]: string } = {
   group: 'field to group rows by',
   distinct: 'field whose unique values to list',
   expand: 'groups that start open: *, value, -value',
+  max_height: 'tree only: lines (or px) before the block scrolls',
 };
 
 const FILE_FIELD_DETAIL: { [k: string]: string } = {

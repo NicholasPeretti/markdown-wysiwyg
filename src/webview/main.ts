@@ -12,6 +12,7 @@ import {
   handleQueryMessage,
   installQueryTables,
   queryLanguage,
+  treeLanguage,
   refreshSelfQueries,
   renderQueryPreview,
   addQuerySlashItem,
@@ -104,7 +105,7 @@ async function createEditor(initial: string): Promise<void> {
         },
       },
       [Crepe.Feature.CodeMirror]: {
-        languages: [queryLanguage],
+        languages: [queryLanguage, treeLanguage],
         renderPreview: (language, content, apply) =>
           renderQueryPreview(language, content, apply) === undefined
             ? undefined

@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
-import { FileIndex, runQuery } from './query/host';
+import { FileIndex, runQuery, runTree } from './query/host';
 import { createOption, renameMarkdownFile, setFrontmatterField, setFrontmatterValue, type EditKind } from './query/edit';
 import { optionsFor, type Relation } from './query/relations';
 import { createQueryFile, newFileContext, type GroupSeed } from './query/create';
@@ -357,7 +357,9 @@ class MarkdownWysiwygProvider implements vscode.CustomTextEditorProvider {
           await index.reconcile();
           const fmText = typeof message.frontmatter === 'string' ? message.frontmatter : null;
           const self = index.selfRecord(document.uri, fmText);
-          const result = runQuery(String(message.text), index.records(), index, self);
+          const result = message.tree
+            ? runTree(String(message.text), index.records(), index, self)
+            : runQuery(String(message.text), index.records(), index, self);
           if ('error' in result) {
             webviewPanel.webview.postMessage({ type: 'queryError', id: message.id, message: result.error });
           } else {

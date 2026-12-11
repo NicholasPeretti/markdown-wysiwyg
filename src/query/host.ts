@@ -521,6 +521,131 @@ export function runQuery(
   return { ...base, groups };
 }
 
+/** One line of a tree block, in display order (pre-order, children after their parent). */
+export interface TreeNode {
+  path: string;
+  cells: Cell[];
+  depth: number;
+  /** An ancestor shown only so a match keeps its place; it did not match `where`. */
+  context: boolean;
+  /** Paths from the root down to this node, joined: identifies a node that appears under several parents. */
+  key: string;
+  hasChildren: boolean;
+}
+
+export interface TreeResult {
+  columns: string[];
+  /** Columns that read through relations or aggregate, so their cells cannot be edited in place. */
+  readonly?: boolean[];
+  nodes: TreeNode[];
+  /** Files that matched `where`. */
+  total: number;
+}
+
+/** Safety cap on rendered lines; a file under several parents is drawn once per parent. */
+const MAX_TREE_NODES = 2000;
+
+/**
+ * Runs a ```tree block: the files under `from` that match `where`, nested by
+ * the relations between them. A relation field from one file under `from`
+ * to another makes the first a child of the second; `from` decides which
+ * files, and so which relations, take part. Ancestors that do not match stay as context so every match keeps
+ * its real depth.
+ */
+export function runTree(
+  text: string,
+  records: FileRecord[],
+  source: RelationSource,
+  self?: FileRecord
+): TreeResult | { error: string } {
+  const { query, errors } = parseQuery(text);
+  if (errors.length) {
+    return { error: errors.map((e) => `Line ${e.line + 1}: ${e.message}`).join('\n') };
+  }
+  if (query.group || query.distinct) return { error: 'Tree blocks do not support "group" or "distinct"' };
+  const matchesFrom = fromMatcher(query.from);
+  const resolver = makeResolver(source);
+  const universe = new Map<string, FileRecord>();
+  for (const r of records) if (matchesFrom(r.file.path)) universe.set(r.file.path, r);
+  const matched = new Set<string>();
+  for (const r of universe.values()) {
+    if (query.where.every((e) => evaluate(e, r, self, resolver))) matched.add(r.file.path);
+  }
+
+  const parents = new Map<string, Set<string>>();
+  const children = new Map<string, Set<string>>();
+  for (const r of universe.values()) {
+    const rels = relationsFor(source, r.file.path);
+    for (const field of rels.keys()) {
+      for (const target of resolver.related(r, field) ?? []) {
+        const p = target.file.path;
+        if (p === r.file.path || !universe.has(p)) continue;
+        let up = parents.get(r.file.path);
+        if (!up) parents.set(r.file.path, (up = new Set()));
+        up.add(p);
+        let down = children.get(p);
+        if (!down) children.set(p, (down = new Set()));
+        down.add(r.file.path);
+      }
+    }
+  }
+
+  // Shown: every match plus its ancestors. A file with a parent that matches
+  // already has its place, so its other parents are not pulled in as context.
+  const shown = new Set<string>();
+  const stack = [...matched];
+  while (stack.length) {
+    const p = stack.pop()!;
+    if (shown.has(p)) continue;
+    shown.add(p);
+    const ups = [...(parents.get(p) ?? [])];
+    const matchedUps = ups.filter((u) => matched.has(u));
+    for (const up of matchedUps.length ? matchedUps : ups) stack.push(up);
+  }
+
+  const compare = compareRecords(query, resolver);
+  const ordered = (paths: Iterable<string>) =>
+    [...paths]
+      .filter((p) => shown.has(p))
+      .map((p) => universe.get(p)!)
+      .sort(compare);
+  const columns = effectiveColumns(query);
+  const readonly = columns.map(isComputedField);
+  const nodes: TreeNode[] = [];
+  const drawn = new Set<string>();
+  const visit = (r: FileRecord, depth: number, trail: string[]) => {
+    if (nodes.length >= MAX_TREE_NODES) return;
+    const path = r.file.path;
+    drawn.add(path);
+    const trailHere = [...trail, path];
+    // A cycle back to an ancestor on this branch stops here.
+    const kids = ordered(children.get(path) ?? []).filter((k) => !trailHere.includes(k.file.path));
+    const rels = relationsFor(source, path);
+    nodes.push({
+      path,
+      depth,
+      context: !matched.has(path),
+      key: trailHere.join('>'),
+      hasChildren: kids.length > 0,
+      cells: columns.map((c) => {
+        const rel = rels.get(c);
+        if (rel) return relationCell(source, rel, resolveField(r, c));
+        const hits = resolveFieldHits(r, c, resolver);
+        if (hits.joined) readonly[columns.indexOf(c)] = true;
+        if (!hits.plural) return toCell(hits.values[0]);
+        if (!hits.joined) return toCell(resolveField(r, c, resolver));
+        return linksCell(hits);
+      }),
+    });
+    for (const k of kids) visit(k, depth + 1, trailHere);
+  };
+  const roots = ordered(shown).filter((r) => ![...(parents.get(r.file.path) ?? [])].some((p) => shown.has(p)));
+  for (const r of roots) visit(r, 0, []);
+  // Files caught in a cycle with no root above them.
+  for (const r of ordered(shown)) if (!drawn.has(r.file.path)) visit(r, 0, []);
+  return { columns, nodes, total: matched.size, ...(readonly.some(Boolean) ? { readonly } : {}) };
+}
+
 /**
  * Relation lookups for one query run: each file's declarations and each
  * relation's option set are read once.
