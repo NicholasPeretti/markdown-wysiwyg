@@ -712,9 +712,7 @@ function renderTree(id: string, state: BlockState): HTMLElement {
     const indent = '<span class="mdw-tree-indent"></span>'.repeat(n.depth);
     const twisty = n.hasChildren
       ? `<span class="mdw-tree-twisty" data-act="tree-toggle" data-key="${escapeAttr(n.key)}" aria-expanded="${!folded}" title="Click to ${folded ? "expand" : "collapse"} · ⌥-click for all">${TREE_CHEVRON}</span>`
-      : foldable.length
-        ? '<span class="mdw-tree-twisty mdw-tree-leaf"></span>'
-        : "";
+      : "";
     const cells = n.cells
       .map((c, i) => {
         // Clickable controls only: a plain click on the line opens the file,

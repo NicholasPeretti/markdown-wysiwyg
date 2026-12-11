@@ -2721,11 +2721,12 @@ body {
   opacity: 0.5;
 }
 
-/* One per level; its guide line sits under the parent's chevron. */
+/* One per level, as wide as the twisty plus its margin so a leaf's text lines up
+   with its parent's; its guide line sits under the parent's chevron. */
 .mdw-tree-indent {
   flex: none;
   align-self: stretch;
-  width: 16px;
+  width: 20px;
   background: linear-gradient(
       var(--vscode-tree-indentGuidesStroke, rgba(128, 128, 128, 0.35)),
       var(--vscode-tree-indentGuidesStroke, rgba(128, 128, 128, 0.35))
@@ -2742,16 +2743,6 @@ body {
   height: 16px;
   margin-right: 4px;
   color: var(--vscode-icon-foreground, currentColor);
-}
-
-/* A line with nothing to fold keeps the chevron's slot, marked by a dot as in an outliner. */
-.mdw-tree-leaf::before {
-  content: "";
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.45;
 }
 
 .mdw-tree-twisty svg {
