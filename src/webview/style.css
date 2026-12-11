@@ -2253,7 +2253,10 @@ body {
   line-height: 1;
   vertical-align: middle;
 }
+/* Beats codicon's own `.codicon[class*='codicon-'] { display: inline-block }`,
+   which would leave the glyph at the top of its box. */
 .mdw-icon.codicon {
+  display: inline-flex;
   font-size: 14px;
 }
 .mdw-icon-text {
@@ -2316,6 +2319,12 @@ body {
 .mdw-qt-rel-icon {
   display: inline-flex;
   cursor: default;
+}
+/* A codicon sits on the baseline with its centre 7px up; lower it to the
+   middle of the text's capitals (about 0.35em up), so it lines up with titles. */
+.mdw-qt-select-icon,
+:not(.mdw-qt-select-icon) > .mdw-qt-rel-icon {
+  vertical-align: calc(0.35em - 7px);
 }
 .mdw-qt-select-icon .mdw-qt-rel-icon {
   cursor: pointer;
@@ -2707,6 +2716,12 @@ body {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+/* Checkboxes and icons are centred on the row, like the title text, not on its baseline. */
+.mdw-tree-cell[data-edit="bool"],
+.mdw-tree-cell:has(> .mdw-qt-select-icon) {
+  display: flex;
+  align-items: center;
 }
 
 .mdw-tree-cell:has(> time),
