@@ -2770,7 +2770,8 @@ body {
 /* Checkboxes and icons are centred on the row, like the title text, not on its baseline. */
 .mdw-tree-cell[data-edit="bool"],
 .mdw-tree-cell:has(> .mdw-qt-select-icon),
-.mdw-tree-cell:has(> .mdw-qt-pills > .mdw-qt-select-icon) {
+.mdw-tree-cell:has(> .mdw-qt-pills > .mdw-qt-select-icon),
+.mdw-tree-cell:has(> .mdw-qt-pills > .mdw-qt-pill-add:only-child) {
   display: flex;
   align-items: center;
 }
@@ -2862,6 +2863,8 @@ body {
   height: 16px;
   font-size: 12px;
   opacity: 1;
+  /* The glyph's ink sits below the box centre; this levels it with the icons. */
+  transform: translateY(-0.5px);
 }
 
 .mdw-tree-node:hover .mdw-qt-pill-add {
