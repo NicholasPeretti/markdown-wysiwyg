@@ -2740,6 +2740,16 @@ body {
   color: var(--vscode-icon-foreground, currentColor);
 }
 
+/* A line with nothing to fold keeps the chevron's slot, marked by a dot as in an outliner. */
+.mdw-tree-leaf::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.45;
+}
+
 .mdw-tree-twisty svg {
   transform: rotate(90deg);
   transition: transform 0.12s;
