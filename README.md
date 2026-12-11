@@ -128,9 +128,11 @@ An option file can also set `$icon`: a [codicon](https://microsoft.github.io/vsc
 ---
 name: active
 $colour: blue
-$icon: circle-small-filled~pulse
+$icon: circle-filled~pulse
 ---
 ```
+
+An option file can set `$hidden: true` to keep its value out of query and tree results while `where` still matches it. A tag such as `agent` can then drive `where: tags includes "agent"` without appearing in a `tags` column. Its pills are left out of cells and tree lines, and `group` and `distinct` skip it: a file whose only values are hidden lands in the empty group. The properties panel and the picker still show it, dimmed, so it can be added or removed. Editing the other values in a cell keeps it.
 
 Since relations are plain frontmatter, put them in your templates so every new file gets them. The option file can list its users with a `$.field` query, e.g. `where: tags includes $.name` in `tags/urgent.md`.
 

@@ -38,10 +38,15 @@ export interface RelationOption {
   colour?: Colour;
   /** The linked file's `$icon`: a codicon name with an optional `~spin`/`~pulse`, or any text such as an emoji. */
   icon?: string;
+  /** The linked file's `$hidden: true`: left out of query and tree results, though `where` still matches it. */
+  hidden?: boolean;
 }
 
 /** Reserved frontmatter key a linked file sets to give the pills pointing to it an icon. */
 export const ICON_KEY = '$icon';
+
+/** Reserved frontmatter key a linked file sets to `true` to keep its value out of query and tree results. */
+export const HIDDEN_KEY = '$hidden';
 
 /** Values `$colour` accepts; anything else leaves the pill untinted. */
 export const COLOURS = ['gray', 'yellow', 'orange', 'blue', 'green', 'purple', 'pink', 'red'] as const;
@@ -141,6 +146,7 @@ function option(rec: FileRecord, value: string): RelationOption {
   if (colour && (COLOURS as readonly string[]).includes(colour)) opt.colour = colour as Colour;
   const icon = rec.fm[ICON_KEY];
   if ((typeof icon === 'string' || typeof icon === 'number') && String(icon).trim()) opt.icon = String(icon).trim();
+  if (rec.fm[HIDDEN_KEY] === true) opt.hidden = true;
   return opt;
 }
 

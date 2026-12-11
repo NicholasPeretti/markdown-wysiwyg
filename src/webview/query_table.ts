@@ -62,7 +62,8 @@ export type Cell =
   | { kind: "object"; value: string }
   | {
       kind: "relation";
-      items: { value: string; label?: string; path?: string; colour?: string; icon?: string }[];
+      /** `hidden` values (`$hidden: true` on the linked file) are kept so edits preserve them, but not drawn. */
+      items: { value: string; label?: string; path?: string; colour?: string; icon?: string; hidden?: boolean }[];
       relation: Relation;
     }
   | { kind: "links"; items: { value: string; path: string }[] };
@@ -711,7 +712,7 @@ function renderTree(id: string, state: BlockState): HTMLElement {
         const format = columnFormats?.[i];
         if (mode === "relation" || mode === "bool" || mode === "array")
           return `<span class="mdw-tree-cell" data-col="${i}" data-edit="${mode}">${renderEditableCell(c, mode, format)}</span>`;
-        if (c.kind === "null" || (c.kind === "relation" && !c.items.length))
+        if (c.kind === "null" || (c.kind === "relation" && !c.items.some((it) => !it.hidden)))
           return "";
         return `<span class="mdw-tree-cell">${renderCell(c, format)}</span>`;
       })
@@ -821,9 +822,10 @@ function renderCell(cell: Cell, format?: ColumnFormat): string {
         .join("");
     case "object":
       return `<code>${escapeHtml(cell.value)}</code>`;
-    case "relation":
-      if (!cell.items.length) return '<span class="mdw-qt-null">—</span>';
-      return cell.items
+    case "relation": {
+      const shown = cell.items.filter((it) => !it.hidden);
+      if (!shown.length) return '<span class="mdw-qt-null">—</span>';
+      return shown
         .map((it) =>
           iconOnly(it, format)
             ? `<span class="mdw-qt-rel mdw-qt-rel-icon" data-rel-path="${escapeAttr(it.path!)}" title="${escapeAttr(it.label ?? it.value)} · ⌘-click to open">${iconHtml(it.icon!, it.colour)}</span>`
@@ -832,6 +834,7 @@ function renderCell(cell: Cell, format?: ColumnFormat): string {
               : `<span class="mdw-qt-pill mdw-qt-rel mdw-qt-rel-missing" title="No such option">${escapeHtml(it.value)}</span>`,
         )
         .join("");
+    }
     case "links":
       return cell.items
         .map(
@@ -960,16 +963,19 @@ function renderEditableCell(cell: Cell, mode: EditMode, format?: ColumnFormat): 
       const iconSelect = (it: RelItem) =>
         `<span class="mdw-qt-select mdw-qt-select-icon" data-act="rel-pick" title="${escapeAttr(`${it.label ?? it.value} · click to change`)}"><span class="mdw-qt-rel-icon" data-rel-path="${escapeAttr(it.path!)}">${iconHtml(it.icon!, it.colour)}</span></span>`;
       if (!cell.relation.multi) {
-        const it = cell.items[0];
+        const it = cell.items[0]?.hidden ? undefined : cell.items[0];
         if (it && iconOnly(it, format)) return iconSelect(it);
         const inner = it
           ? `<span class="mdw-qt-sel-text${it.path ? "" : " mdw-qt-rel-missing"}"${it.path ? ` data-rel-path="${escapeAttr(it.path)}"` : ""}${colourAttr(it.colour)}>${relContent(it, format)}</span>`
           : '<span class="mdw-qt-null">—</span>';
         return `<span class="mdw-qt-select" data-act="rel-pick" title="Click to change">${inner}<span class="mdw-qt-sel-chevron" aria-hidden="true">▾</span></span>`;
       }
+      // Hidden values keep their index, so removing a pill still removes the right value.
       return `<span class="mdw-qt-pills">${cell.items
         .map((it, i) =>
-          iconOnly(it, format)
+          it.hidden
+            ? ""
+            : iconOnly(it, format)
             ? iconSelect(it)
             : removablePill(
                 relContent(it, format),

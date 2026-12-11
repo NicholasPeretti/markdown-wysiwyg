@@ -465,6 +465,7 @@ export function createFrontmatterPanel(
     const option = options.find((o) => o.value === current);
     if (option) {
       select.title = '⌘-click to open';
+      if (option.hidden) markHidden(select);
       // ⌘-click opens the linked file instead of the dropdown, like pills and links.
       const openOnMod = (e: MouseEvent) => {
         if (!(e.metaKey || e.ctrlKey)) return;
@@ -540,6 +541,7 @@ export function createFrontmatterPanel(
     if (option?.colour) el.dataset.colour = option.colour;
     if (!option) el.classList.add('mdw-fm-rel-missing');
     el.title = option ? '⌘-click to open' : 'No such option';
+    if (option?.hidden) markHidden(el);
     (el.firstElementChild as HTMLElement).addEventListener('click', (e: MouseEvent) => {
       if ((e.metaKey || e.ctrlKey) && option) {
         e.preventDefault();
@@ -700,4 +702,10 @@ export function composeDocument(fm: string | null, body: string): string {
     return body;
   }
   return `---\n${fm}\n---\n\n${body}`;
+}
+
+/** A `$hidden` value: dimmed here, since query results leave it out. */
+function markHidden(el: HTMLElement): void {
+  el.dataset.hidden = '';
+  el.title = `${el.title ? `${el.title} · ` : ''}Hidden in query results`;
 }

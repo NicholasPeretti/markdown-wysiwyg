@@ -2213,6 +2213,13 @@ body {
   text-decoration-style: dotted;
 }
 .mdw-qt-rel-missing,
+/* `$hidden` values: query results leave them out, so where they do show they are dimmed. */
+.mdw-fm-pill[data-hidden],
+.mdw-fm-select[data-hidden],
+.mdw-rel-pill[data-hidden],
+.mdw-rel-label[data-hidden] {
+  opacity: 0.55;
+}
 .mdw-fm-rel-missing {
   opacity: 0.6;
   border-style: dashed;

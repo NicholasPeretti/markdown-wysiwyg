@@ -49,7 +49,8 @@ export type Cell =
   | { kind: 'object'; value: string }
   | {
       kind: 'relation';
-      items: { value: string; label?: string; path?: string; colour?: string; icon?: string }[];
+      /** `hidden` values (`$hidden: true` on the linked file) are kept so edits preserve them, but not drawn. */
+      items: { value: string; label?: string; path?: string; colour?: string; icon?: string; hidden?: boolean }[];
       relation: Relation;
     }
   /** Values read through a relation (`tasks.title`); each links to the file it came from. */
@@ -456,7 +457,7 @@ export function runQuery(
   const filtered = records.filter(
     (r) => matches(r.file.path) && query.where.every((e) => evaluate(e, r, self, resolver))
   );
-  if (query.distinct) return runDistinct(query, filtered, resolver);
+  if (query.distinct) return runDistinct(query, filtered, resolver, source);
 
   filtered.sort(compareRecords(query, resolver));
   const columns = effectiveColumns(query);
@@ -493,10 +494,9 @@ export function runQuery(
   const field = query.group;
   const buckets = new Map<string, { value: unknown; rel?: Relation; rows: number[]; first: FileRecord }>();
   limited.forEach((r, i) => {
-    const raw = resolveField(r, field, resolver);
-    const values = Array.isArray(raw) ? (raw.length ? raw : [undefined]) : [raw];
     // A relation value becomes a pill in the group header (with the linked file's title).
     const rel = source ? relationsFor(source, r.file.path).get(field) : undefined;
+    const values = shownValues(resolveField(r, field, resolver), source, rel);
     for (const v of values) {
       const k = groupKey(v);
       let b = buckets.get(k);
@@ -703,12 +703,12 @@ function linksCell(hits: { values: unknown[]; sources: FileRecord[] }): Cell {
   return items.length ? { kind: 'links', items } : { kind: 'null' };
 }
 
-function runDistinct(query: Query, filtered: FileRecord[], resolver?: Resolver): QueryResult {
+function runDistinct(query: Query, filtered: FileRecord[], resolver?: Resolver, source?: RelationSource): QueryResult {
   const field = query.distinct!;
   const buckets = new Map<string, { value: unknown; count: number }>();
   for (const r of filtered) {
-    const raw = resolveField(r, field, resolver);
-    const values = Array.isArray(raw) ? (raw.length ? raw : [undefined]) : [raw];
+    const rel = source ? relationsFor(source, r.file.path).get(field) : undefined;
+    const values = shownValues(resolveField(r, field, resolver), source, rel);
     for (const v of new Set(values.map((x) => (x instanceof Date ? x.toISOString() : x)))) {
       const k = groupKey(v);
       const b = buckets.get(k);
@@ -748,6 +748,19 @@ function groupKey(v: unknown): string {
   return `${typeof v}:${String(v)}`;
 }
 
+/**
+ * A field's values as groups and `distinct` count them: a list spreads out,
+ * relation values whose linked file is `$hidden` drop out, and nothing left
+ * becomes the empty value.
+ */
+function shownValues(raw: unknown, source?: RelationSource, rel?: Relation): unknown[] {
+  let values = Array.isArray(raw) ? raw : [raw];
+  if (rel && source) {
+    values = values.filter((v) => isEmpty(v) || typeof v === 'object' || !resolveOption(source, rel, String(v))?.hidden);
+  }
+  return values.length ? values : [undefined];
+}
+
 function relationCell(source: RelationSource, rel: Relation, v: unknown): Cell {
   if (v === undefined || v === null) return { kind: 'relation', items: [], relation: rel };
   const values = Array.isArray(v) ? v : [v];
@@ -764,6 +777,7 @@ function relationCell(source: RelationSource, rel: Relation, v: unknown): Cell {
           ...(opt && opt.label !== String(x) ? { label: opt.label } : {}),
           ...(opt?.colour ? { colour: opt.colour } : {}),
           ...(opt?.icon ? { icon: opt.icon } : {}),
+          ...(opt?.hidden ? { hidden: true } : {}),
         };
       }),
   };
