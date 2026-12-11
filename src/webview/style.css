@@ -2104,9 +2104,11 @@ body {
   padding-right: 0;
 }
 /* `:icon` cells are as narrow as their content: keep the icons and "+" on one
-   line, and off the text baseline, which would make the row 1px taller. */
+   line, off the text baseline (which made the row 1px taller) and without the
+   list's -1px margin, so the icons line up with single `:icon` values. */
 .mdw-qt td.mdw-qt-icon-cell .mdw-qt-pills {
   flex-wrap: nowrap;
+  margin: 0;
   vertical-align: top;
 }
 .mdw-qt-pill-x {
@@ -2740,7 +2742,8 @@ body {
 }
 /* Checkboxes and icons are centred on the row, like the title text, not on its baseline. */
 .mdw-tree-cell[data-edit="bool"],
-.mdw-tree-cell:has(> .mdw-qt-select-icon) {
+.mdw-tree-cell:has(> .mdw-qt-select-icon),
+.mdw-tree-cell:has(> .mdw-qt-pills > .mdw-qt-select-icon) {
   display: flex;
   align-items: center;
 }
