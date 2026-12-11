@@ -2185,6 +2185,10 @@ body {
 .milkdown .ProseMirror .mdw-qt td.mdw-qt-editing-cell:has(.mdw-qt-pills) {
   padding: 6px 8px;
 }
+/* A single relation keeps its place while its picker is open. */
+.milkdown .ProseMirror .mdw-qt td.mdw-qt-editing-cell:has(> .mdw-qt-select) {
+  padding: 7px 8px;
+}
 
 .mdw-qt-select {
   display: inline-flex;
