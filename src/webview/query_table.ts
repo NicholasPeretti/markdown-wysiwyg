@@ -1024,7 +1024,10 @@ function cellText(cell: Cell): string {
     case "array":
       return cell.value.join(", ");
     case "relation":
-      return cell.items.map((i) => i.label ?? i.value).join(", ");
+      return cell.items
+        .filter((i) => !i.hidden)
+        .map((i) => i.label ?? i.value)
+        .join(", ");
     case "links":
       return cell.items.map((i) => i.value).join(", ");
     default:
